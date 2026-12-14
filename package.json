@@ -1,0 +1,280 @@
+{
+  "name": "cql-notebook",
+  "displayName": "CQL Notebook",
+  "description": "Jupyter-style notebooks for HL7 Clinical Quality Language (CQL), powered by the CQL Language Server",
+  "version": "0.1.0",
+  "publisher": "cql-notebook",
+  "license": "Apache-2.0",
+  "author": "CQL Notebook contributors",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Notebooks",
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "cql",
+    "clinical quality language",
+    "fhir",
+    "hl7",
+    "notebook"
+  ],
+  "main": "./dist/extension.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cqframework/cql-notebook"
+  },
+  "bugs": {
+    "url": "https://github.com/cqframework/cql-notebook/issues"
+  },
+  "homepage": "https://github.com/cqframework/cql-notebook#readme",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": false
+  },
+  "activationEvents": [
+    "onNotebook:cql-notebook",
+    "workspaceContains:**/*.cqlnb",
+    "onCommand:cqlNotebook.create"
+  ],
+  "contributes": {
+    "notebooks": [
+      {
+        "type": "cql-notebook",
+        "displayName": "CQL Notebook",
+        "selector": [
+          {
+            "filenamePattern": "*.cqlnb"
+          }
+        ]
+      }
+    ],
+    "languages": [
+      {
+        "id": "cql",
+        "aliases": [
+          "CQL",
+          "Clinical Quality Language"
+        ],
+        "extensions": [
+          ".cql"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "cql",
+        "scopeName": "source.cql",
+        "path": "./syntaxes/cql.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "cqlNotebook.create",
+        "title": "New CQL Notebook",
+        "category": "CQL Notebook"
+      },
+      {
+        "command": "cqlNotebook.restartLanguageServer",
+        "title": "Restart Language Server",
+        "category": "CQL Notebook",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "cqlNotebook.showLanguageServerLog",
+        "title": "Show Language Server Log",
+        "category": "CQL Notebook"
+      },
+      {
+        "command": "cqlNotebook.showOutput",
+        "title": "Show Extension Log",
+        "category": "CQL Notebook"
+      },
+      {
+        "command": "cqlNotebook.openSettings",
+        "title": "Open Settings",
+        "category": "CQL Notebook"
+      },
+      {
+        "command": "cqlNotebook.debugDefine",
+        "title": "Debug This Define",
+        "category": "CQL Notebook",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "cqlNotebook.selectTestCase",
+        "title": "Select Test Case",
+        "category": "CQL Notebook",
+        "icon": "$(person)"
+      },
+      {
+        "command": "cqlNotebook.clearTestCase",
+        "title": "Clear Test Case",
+        "category": "CQL Notebook",
+        "icon": "$(clear-all)"
+      }
+    ],
+    "menus": {
+      "notebook/toolbar": [
+        {
+          "command": "cqlNotebook.restartLanguageServer",
+          "when": "notebookType == cql-notebook",
+          "group": "navigation@9"
+        },
+        {
+          "command": "cqlNotebook.selectTestCase",
+          "when": "notebookType == cql-notebook",
+          "group": "navigation@7"
+        },
+        {
+          "command": "cqlNotebook.clearTestCase",
+          "when": "notebookType == cql-notebook",
+          "group": "navigation@8"
+        }
+      ],
+      "notebook/cell/title": [
+        {
+          "command": "cqlNotebook.debugDefine",
+          "when": "notebookType == cql-notebook",
+          "group": "navigation@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "cqlNotebook.create"
+        },
+        {
+          "command": "cqlNotebook.debugDefine",
+          "when": "false"
+        },
+        {
+          "command": "cqlNotebook.selectTestCase"
+        },
+        {
+          "command": "cqlNotebook.clearTestCase"
+        },
+        {
+          "command": "cqlNotebook.restartLanguageServer"
+        },
+        {
+          "command": "cqlNotebook.showLanguageServerLog"
+        },
+        {
+          "command": "cqlNotebook.showOutput"
+        },
+        {
+          "command": "cqlNotebook.openSettings"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "CQL Notebook",
+      "properties": {
+        "cqlNotebook.javaPath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Path to a Java 17+ executable or JDK home directory. Leave empty to use `JAVA_HOME`, then `java` on `PATH`."
+        },
+        "cqlNotebook.languageServerJar": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Path to a local `cql-ls-server` jar. Leave empty to download the pinned version from Maven Central into global storage."
+        },
+        "cqlNotebook.languageServerVersion": {
+          "type": "string",
+          "default": "5.1.0",
+          "markdownDescription": "Version of `org.opencds.cqf.cql.ls:cql-ls-server` to download when `#cqlNotebook.languageServerJar#` is empty."
+        },
+        "cqlNotebook.igRoot": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "IG project root used for test data, terminology, and `include` resolution. Leave empty to auto-detect (a folder with `ig.ini` or `input/cql`, including one level of subdirectories)."
+        },
+        "cqlNotebook.defaultFhirVersion": {
+          "type": "string",
+          "enum": [
+            "R4",
+            "R5"
+          ],
+          "enumDescriptions": [
+            "FHIR R4 (4.0.1) — the default for most CQL content",
+            "FHIR R5 (5.0.0)"
+          ],
+          "default": "R4",
+          "description": "FHIR version used for notebooks that do not specify one in their metadata."
+        },
+        "cqlNotebook.startLanguageServerOnOpen": {
+          "type": "boolean",
+          "default": false,
+          "description": "Start the CQL Language Server when a CQL notebook is opened instead of waiting for the first execution."
+        },
+        "cqlNotebook.logLevel": {
+          "type": "string",
+          "enum": [
+            "off",
+            "error",
+            "warn",
+            "info",
+            "debug",
+            "trace"
+          ],
+          "default": "info",
+          "description": "Verbosity of the CQL Notebook extension log."
+        }
+      }
+    },
+    "debuggers": [
+      {
+        "type": "cql",
+        "label": "CQL",
+        "languages": [
+          "cql"
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./ && node scripts/compile-evaluator.js",
+    "compile:evaluator": "node scripts/compile-evaluator.js",
+    "compile:e2e": "tsc -p tsconfig.e2e.json",
+    "watch": "tsc -watch -p ./",
+    "clean": "node -e \"const fs=require('fs');for(const dir of ['dist','dist-e2e'])fs.rmSync(dir,{recursive:true,force:true})\"",
+    "test": "npm run compile && node --test dist/test",
+    "test:e2e": "npm run compile && npm run compile:e2e && node dist-e2e/runTests.js",
+    "format": "prettier --write \"src/**/*.ts\" \"e2e/**/*.ts\" \"*.json\" \"docs/**/*.md\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"e2e/**/*.ts\" \"*.json\" \"docs/**/*.md\"",
+    "package": "npm run compile && npx @vscode/vsce package"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^2.5.2",
+    "@vscode/vsce": "^3.2.1",
+    "prettier": "^3.3.3",
+    "typescript": "^5.9.3"
+  },
+  "prettier": {
+    "printWidth": 100,
+    "singleQuote": true,
+    "tabWidth": 2,
+    "arrowParens": "avoid",
+    "endOfLine": "lf"
+  },
+  "javaDependencies": {
+    "cql-language-server": {
+      "groupId": "org.opencds.cqf.cql.ls",
+      "artifactId": "cql-ls-server",
+      "version": "5.1.0",
+      "sha256": "cfdc68e8257e774dda662ac35930037e88ce728022a7572fc06143de8a985d46"
+    }
+  }
+}

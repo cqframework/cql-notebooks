@@ -1,0 +1,28 @@
+CQL Notebook
+Copyright 2026 CQL Notebook contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+## Upstream projects
+
+This project is built on and adapts work from the Clinical Quality Framework open-source
+ecosystem:
+
+- **cqframework/cql-language-server** — Apache License 2.0
+  https://github.com/cqframework/cql-language-server
+  Copyright 2019+ Smile Digital Health
+  Used as a runtime dependency and as the source of the custom command protocol implemented by
+  the client.
+
+- **cqframework/vscode-cql** — Apache License 2.0
+  https://github.com/cqframework/vscode-cql
+  Copyright 2019+ The cqframework authors
+  The CQL TextMate grammar (`syntaxes/cql.tmLanguage.json`) and language configuration
+  (`language-configuration.json`) are copied from this project. Java runtime discovery and
+  language-server executable preparation are adapted from its implementation.
+
+- **HL7 Clinical Quality Language** — https://cql.hl7.org/
+  The language and its specification are developed by HL7.
+
+Changes made to adapted code are documented in the repository history. Upstream files retain
+their original copyright and license notices where present.

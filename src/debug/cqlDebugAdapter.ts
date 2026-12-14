@@ -1,0 +1,40 @@
+import * as vscode from 'vscode';
+import { CqlLanguageClient } from '../languageServer/cqlLanguageClient';
+import { CQL_DEBUG_TYPE, CqlDebugTarget } from './cqlDebugTarget';
+import { debugDefine, releaseDebugDefineBreakpoints } from './debugDefineCommand';
+
+export {
+  CQL_DEBUG_TYPE,
+  launchArgsFromTarget,
+  type CqlDebugCellSegment,
+  type CqlDebugLaunchArgs,
+  type CqlDebugTarget,
+} from './cqlDebugTarget';
+
+/**
+ * Registers the CQL debug adapter (TCP server started via CQL-LS `startDebugSession`) and the
+ * notebook "Debug This Define" command.
+ */
+export function registerCqlDebugSupport(args: {
+  client: CqlLanguageClient;
+  resolveTarget: (notebook: vscode.NotebookDocument) => Promise<CqlDebugTarget | undefined>;
+}): vscode.Disposable {
+  const factory: vscode.DebugAdapterDescriptorFactory = {
+    async createDebugAdapterDescriptor(): Promise<vscode.DebugAdapterDescriptor> {
+      const port = await args.client.startDebugSession();
+      return new vscode.DebugAdapterServer(port);
+    },
+  };
+
+  return vscode.Disposable.from(
+    vscode.debug.registerDebugAdapterDescriptorFactory(CQL_DEBUG_TYPE, factory),
+    vscode.debug.onDidTerminateDebugSession(session => {
+      if (session.type === CQL_DEBUG_TYPE) {
+        releaseDebugDefineBreakpoints();
+      }
+    }),
+    vscode.commands.registerCommand('cqlNotebook.debugDefine', (cell: vscode.NotebookCell) =>
+      debugDefine(cell, args.resolveTarget),
+    ),
+  );
+}

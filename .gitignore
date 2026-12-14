@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-e2e/
+build/
+*.vsix
+.vscode-test/
+.cql-notebook/
+*.log
+.DS_Store
+evaluator/classes/
