@@ -20,8 +20,12 @@ does.
 
 Reuse the CQL-LS built-in DAP debug server rather than adding debug to the companion evaluator.
 
-- The extension registers a `DebugAdapterDescriptorFactory` for type `cql`. On each session it
-  calls `startDebugSession` and connects with `vscode.DebugAdapterServer(port)`.
+- The extension registers a `DebugAdapterDescriptorFactory` for its own debug type
+  `cql-notebook` (amended 2026-12-14: not `cql`, which the CQF CQL extension already registers —
+  VS Code allows one factory per type, and sharing the name broke activation when both
+  extensions were installed). On each session it calls `startDebugSession` and connects with
+  `vscode.DebugAdapterServer(port)`. A failed factory registration disables Debug This Define
+  without failing extension activation.
 - Debug always evaluates the **whole assembled library** from scratch. It must not reuse the
   companion expression cache.
 - Launch is DAP `launch` (not `attach`). Arguments match CQL-LS `DebugLaunchArgs`: `libraryUri` (the

@@ -1,7 +1,15 @@
 import * as vscode from 'vscode';
 
 /** DAP debugger type contributed in `package.json`. */
-export const CQL_DEBUG_TYPE = 'cql';
+export const CQL_DEBUG_TYPE = 'cql-notebook';
+
+/**
+ * Why not `cql`: VS Code allows one DebugAdapterDescriptorFactory per debug type, and the
+ * CQF CQL extension registers one for `cql`. Sharing the name made this extension's
+ * activation fail with both extensions installed, so we own a distinct type.
+ */
+export const CQL_DEBUG_TYPE_RATIONALE =
+  'The CQF CQL extension already registers the cql debug type; cql-notebook avoids that collision.';
 
 /** Where one notebook cell landed in the assembled library. `startLine` is 0-based. */
 export interface CqlDebugCellSegment {

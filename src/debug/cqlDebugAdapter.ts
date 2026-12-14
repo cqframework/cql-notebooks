@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { CqlLanguageClient } from '../languageServer/cqlLanguageClient';
+import { logger } from '../util/logger';
 import { CQL_DEBUG_TYPE, CqlDebugTarget } from './cqlDebugTarget';
 import { debugDefine, releaseDebugDefineBreakpoints } from './debugDefineCommand';
 
@@ -19,6 +20,7 @@ export function registerCqlDebugSupport(args: {
   client: CqlLanguageClient;
   resolveTarget: (notebook: vscode.NotebookDocument) => Promise<CqlDebugTarget | undefined>;
 }): vscode.Disposable {
+  const disposables: vscode.Disposable[] = [];
   const factory: vscode.DebugAdapterDescriptorFactory = {
     async createDebugAdapterDescriptor(): Promise<vscode.DebugAdapterDescriptor> {
       const port = await args.client.startDebugSession();
@@ -26,8 +28,19 @@ export function registerCqlDebugSupport(args: {
     },
   };
 
-  return vscode.Disposable.from(
-    vscode.debug.registerDebugAdapterDescriptorFactory(CQL_DEBUG_TYPE, factory),
+  // A registration failure (for example another extension owns the type) must not take down
+  // extension activation: notebook execution still works, only Debug This Define becomes
+  // unavailable and says so.
+  try {
+    disposables.push(vscode.debug.registerDebugAdapterDescriptorFactory(CQL_DEBUG_TYPE, factory));
+  } catch (error) {
+    logger.warn(
+      `Could not register the ${CQL_DEBUG_TYPE} debug adapter factory; Debug This Define will not work.`,
+      error,
+    );
+  }
+
+  disposables.push(
     vscode.debug.onDidTerminateDebugSession(session => {
       if (session.type === CQL_DEBUG_TYPE) {
         releaseDebugDefineBreakpoints();
@@ -37,4 +50,6 @@ export function registerCqlDebugSupport(args: {
       debugDefine(cell, args.resolveTarget),
     ),
   );
+
+  return vscode.Disposable.from(...disposables);
 }

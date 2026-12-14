@@ -230,8 +230,8 @@
     },
     "debuggers": [
       {
-        "type": "cql",
-        "label": "CQL",
+        "type": "cql-notebook",
+        "label": "CQL Notebook",
         "languages": [
           "cql"
         ]
