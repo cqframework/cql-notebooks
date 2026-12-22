@@ -65,7 +65,24 @@ export async function resolveLanguageServerJar(context: vscode.ExtensionContext)
   await fsp.rm(partial, { force: true });
 
   try {
-    await downloadFile(url, partial);
+    // The first run downloads a large jar; without a visible notification it looks frozen.
+    await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: `CQL Notebook: downloading CQL Language Server ${version}`,
+        cancellable: false,
+      },
+      async progress => {
+        await downloadFile(url, partial, 5, (received, total) => {
+          const message =
+            total > 0 ? `${formatSize(received)} of ${formatSize(total)}` : formatSize(received);
+          const increment = total > 0 ? (100 * received) / total : undefined;
+          if (increment === undefined || increment <= 100) {
+            progress.report(increment === undefined ? { message } : { message, increment });
+          }
+        });
+      },
+    );
     const actual = await hashFile(partial);
     if (actual.toLowerCase() !== expectedSha256.trim().toLowerCase()) {
       throw new Error(
@@ -123,9 +140,32 @@ async function fetchText(url: string, redirects = 5): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-async function downloadFile(url: string, destination: string, redirects = 5): Promise<void> {
+async function downloadFile(
+  url: string,
+  destination: string,
+  redirects = 5,
+  onProgress?: (received: number, total: number) => void,
+): Promise<void> {
   const response = await httpsGet(url, redirects);
+  const total = Number(response.headers['content-length'] ?? 0);
+  let received = 0;
+  if (onProgress) {
+    response.on('data', (chunk: Buffer) => {
+      received += chunk.length;
+      onProgress(received, total);
+    });
+  }
   await pipeline(response, fs.createWriteStream(destination));
+}
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  if (bytes >= 1024) {
+    return `${(bytes / 1024).toFixed(0)} KB`;
+  }
+  return `${bytes} B`;
 }
 
 function httpsGet(url: string, redirects: number): Promise<import('node:http').IncomingMessage> {
