@@ -15,6 +15,8 @@ import {
 } from 'vscode-languageclient/node';
 import { findJava } from '../java/javaEnvironment';
 import { logger } from '../util/logger';
+import { JarReadiness } from './jarProbe';
+import { JarReadinessManager } from './jarReadiness';
 import { prepareServer } from './languageServerStarter';
 import {
   EXECUTE_CQL_COMMAND,
@@ -36,6 +38,8 @@ type ClientState = 'idle' | 'starting' | 'ready' | 'error';
 export class CqlLanguageClient implements vscode.Disposable {
   private readonly outputChannel: vscode.OutputChannel;
   private readonly statusBar: vscode.StatusBarItem;
+  private readonly jarListener: vscode.Disposable | undefined;
+  private jarReadiness: JarReadiness | undefined;
   private client: LanguageClient | undefined;
   private launch: Promise<void> | undefined;
   private state: ClientState = 'idle';
@@ -43,12 +47,18 @@ export class CqlLanguageClient implements vscode.Disposable {
   private versionInfo: VersionInfo | undefined;
   private disposed = false;
 
-  constructor(private readonly context: vscode.ExtensionContext) {
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly jarManager?: JarReadinessManager,
+  ) {
     this.outputChannel = vscode.window.createOutputChannel('CQL Language Server');
     this.statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-    this.statusBar.command = 'cqlNotebook.showLanguageServerLog';
-    this.statusBar.text = '$(beaker) CQL';
-    this.statusBar.tooltip = 'CQL Language Server is idle. Click to show the log.';
+    this.jarReadiness = jarManager?.state;
+    this.jarListener = jarManager?.onDidChangeState(readiness => {
+      this.jarReadiness = readiness;
+      this.updateStatusBar();
+    });
+    this.updateStatusBar();
     this.statusBar.show();
   }
 
@@ -147,6 +157,7 @@ export class CqlLanguageClient implements vscode.Disposable {
     this.disposed = true;
     const client = this.client;
     this.client = undefined;
+    this.jarListener?.dispose();
     this.statusBar.dispose();
     this.outputChannel.dispose();
     if (client) {
@@ -164,7 +175,8 @@ export class CqlLanguageClient implements vscode.Disposable {
       const java = await findJava(configuration.get<string>('javaPath', ''));
       logger.info(`Using Java ${java.version} from ${java.source} (${java.executable})`);
 
-      const jarPath = await resolveLanguageServerJar(this.context);
+      const jarPath = await resolveLanguageServerJar(this.context, 'language server');
+      this.jarManager?.refresh();
       const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
       const workspacePath = workspaceFolder?.uri.fsPath ?? this.getServerWorkspaceDirectory();
       const logDirectory = vscode.Uri.joinPath(this.context.logUri, 'cql-ls').fsPath;
@@ -257,6 +269,29 @@ export class CqlLanguageClient implements vscode.Disposable {
   }
 
   private updateStatusBar(): void {
+    if (this.jarReadiness && this.jarReadiness.state !== 'ready') {
+      if (this.jarReadiness.state === 'downloading') {
+        this.statusBar.command = 'cqlNotebook.showJarSetup';
+        this.statusBar.text = '$(sync~spin) CQL: Downloading jar…';
+        this.statusBar.tooltip =
+          'Downloading the CQL Language Server jar. Notebook execution is disabled until it is ready. Click for options.';
+        return;
+      }
+      this.statusBar.command = 'cqlNotebook.showJarSetup';
+      this.statusBar.text = '$(warning) CQL: Jar required';
+      this.statusBar.tooltip = new vscode.MarkdownString(
+        [
+          '**CQL Language Server jar is not ready**',
+          '',
+          this.jarReadiness.reason ?? 'No local CQL Language Server jar was found.',
+          '',
+          'Click to download the jar or select a local jar file.',
+        ].join('\n\n'),
+      );
+      return;
+    }
+
+    this.statusBar.command = 'cqlNotebook.showLanguageServerLog';
     switch (this.state) {
       case 'starting':
         this.statusBar.text = '$(sync~spin) CQL';

@@ -19,6 +19,7 @@ export {
 export function registerCqlDebugSupport(args: {
   client: CqlLanguageClient;
   resolveTarget: (notebook: vscode.NotebookDocument) => Promise<CqlDebugTarget | undefined>;
+  ensureJarReady?: () => boolean;
 }): vscode.Disposable {
   const disposables: vscode.Disposable[] = [];
   const factory: vscode.DebugAdapterDescriptorFactory = {
@@ -46,9 +47,12 @@ export function registerCqlDebugSupport(args: {
         releaseDebugDefineBreakpoints();
       }
     }),
-    vscode.commands.registerCommand('cqlNotebook.debugDefine', (cell: vscode.NotebookCell) =>
-      debugDefine(cell, args.resolveTarget),
-    ),
+    vscode.commands.registerCommand('cqlNotebook.debugDefine', (cell: vscode.NotebookCell) => {
+      if (args.ensureJarReady && !args.ensureJarReady()) {
+        return;
+      }
+      return debugDefine(cell, args.resolveTarget);
+    }),
   );
 
   return vscode.Disposable.from(...disposables);

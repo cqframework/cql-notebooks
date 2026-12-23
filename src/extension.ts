@@ -1,6 +1,12 @@
+import { existsSync } from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { registerCqlDebugSupport } from './debug/cqlDebugAdapter';
+import { findJava } from './java/javaEnvironment';
 import { CqlLanguageClient } from './languageServer/cqlLanguageClient';
+import { formatDetailedError, formatJarResolutionReport } from './languageServer/jarProbe';
+import { JarReadinessManager } from './languageServer/jarReadiness';
+import { inspectLanguageServerJar } from './languageServer/lsLocator';
 import { CqlNotebookController } from './notebook/cqlNotebookController';
 import { registerCellStatusBarProvider } from './notebook/cellStatusBar';
 import { registerTestCaseCommands } from './ig/testCaseSelection';
@@ -12,6 +18,7 @@ import {
 import { FhirVersion } from './notebook/notebookTypes';
 import { logger } from './util/logger';
 
+let jarManager: JarReadinessManager | undefined;
 let languageClient: CqlLanguageClient | undefined;
 let controller: CqlNotebookController | undefined;
 
@@ -22,17 +29,28 @@ export function activate(context: vscode.ExtensionContext): void {
 
   logger.info(`Activating CQL Notebook ${context.extension.packageJSON.version}.`);
 
-  languageClient = new CqlLanguageClient(context);
-  controller = new CqlNotebookController(context, languageClient);
+  jarManager = new JarReadinessManager(context);
+  languageClient = new CqlLanguageClient(context, jarManager);
+  controller = new CqlNotebookController(context, languageClient, jarManager);
   const notebookController = controller;
+  const activeJarManager = jarManager;
 
   context.subscriptions.push(
+    jarManager,
     languageClient,
     controller,
     registerCellStatusBarProvider(controller.cellStatusStore),
     registerCqlDebugSupport({
       client: languageClient,
       resolveTarget: notebook => notebookController.resolveDebugTarget(notebook),
+      ensureJarReady: () => {
+        const readiness = activeJarManager.refresh();
+        if (readiness.state !== 'ready') {
+          activeJarManager.notifyNotReady('debug');
+          return false;
+        }
+        return true;
+      },
     }),
     registerTestCaseCommands(context),
     vscode.workspace.registerNotebookSerializer(NOTEBOOK_TYPE, new CqlNotebookSerializer(), {
@@ -42,17 +60,29 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('cqlNotebook.restartLanguageServer', restartLanguageServer),
     vscode.commands.registerCommand('cqlNotebook.showLanguageServerLog', showLanguageServerLog),
     vscode.commands.registerCommand('cqlNotebook.showOutput', () => logger.show()),
+    vscode.commands.registerCommand('cqlNotebook.diagnoseLanguageServer', () =>
+      diagnoseLanguageServer(context),
+    ),
+    vscode.commands.registerCommand('cqlNotebook.downloadLanguageServerJar', () =>
+      activeJarManager.download('command'),
+    ),
+    vscode.commands.registerCommand('cqlNotebook.selectLanguageServerJar', () =>
+      activeJarManager.selectLocalJar(),
+    ),
+    vscode.commands.registerCommand('cqlNotebook.showJarSetup', () =>
+      activeJarManager.showSetupQuickPick(),
+    ),
     vscode.commands.registerCommand('cqlNotebook.openSettings', () =>
       vscode.commands.executeCommand(
         'workbench.action.openSettings',
         '@ext:cql-notebook.cql-notebook',
       ),
     ),
-    vscode.workspace.onDidOpenNotebookDocument(maybeStartOnOpen),
+    vscode.workspace.onDidOpenNotebookDocument(onNotebookOpened),
   );
 
   for (const notebook of vscode.workspace.notebookDocuments) {
-    maybeStartOnOpen(notebook);
+    onNotebookOpened(notebook);
   }
 }
 
@@ -61,22 +91,33 @@ export async function deactivate(): Promise<void> {
   await languageClient?.stop();
   languageClient = undefined;
   controller = undefined;
+  jarManager = undefined;
 }
 
-function maybeStartOnOpen(notebook: vscode.NotebookDocument): void {
+function onNotebookOpened(notebook: vscode.NotebookDocument): void {
   if (notebook.notebookType !== NOTEBOOK_TYPE) {
     return;
   }
-  if (
-    !vscode.workspace
-      .getConfiguration('cqlNotebook')
-      .get<boolean>('startLanguageServerOnOpen', false)
-  ) {
+
+  const activeJarManager = jarManager;
+  if (!activeJarManager) {
     return;
   }
 
-  void languageClient?.ensureStarted().catch(error => {
-    logger.error('Failed to start the CQL Language Server on notebook open.', error);
+  void activeJarManager.prepareForNotebook().then(ready => {
+    if (!ready) {
+      return;
+    }
+    if (
+      !vscode.workspace
+        .getConfiguration('cqlNotebook')
+        .get<boolean>('startLanguageServerOnOpen', false)
+    ) {
+      return;
+    }
+    void languageClient?.ensureStarted().catch(error => {
+      logger.error('Failed to start the CQL Language Server on notebook open.', error);
+    });
   });
 }
 
@@ -131,4 +172,39 @@ async function restartLanguageServer(): Promise<void> {
 
 async function showLanguageServerLog(): Promise<void> {
   await languageClient?.showLog();
+}
+
+async function diagnoseLanguageServer(context: vscode.ExtensionContext): Promise<void> {
+  logger.info('=== CQL Notebook: Language Server Diagnostics ===');
+  const configuration = vscode.workspace.getConfiguration('cqlNotebook');
+
+  const javaPath = configuration.get<string>('javaPath', '').trim();
+  logger.info(`  [java] cqlNotebook.javaPath: ${javaPath || '(not set)'}`);
+  logger.info(`  [java] JAVA_HOME: ${process.env.JAVA_HOME?.trim() || '(not set)'}`);
+  try {
+    const java = await findJava(javaPath);
+    logger.info(`  [java] resolved: Java ${java.version} via ${java.source} (${java.executable})`);
+  } catch (error) {
+    logger.error(`  [java] failed: ${formatDetailedError(error)}`);
+  }
+
+  try {
+    const report = inspectLanguageServerJar(context);
+    for (const line of formatJarResolutionReport(report, 'diagnostics')) {
+      if (line.includes('proxy settings detected')) {
+        logger.warn(line);
+      } else {
+        logger.info(line);
+      }
+    }
+  } catch (error) {
+    logger.error(`  [jar] diagnostic probe failed: ${formatDetailedError(error)}`);
+  }
+
+  const classesDir = path.join(context.extensionPath, 'evaluator', 'classes');
+  logger.info(
+    `  [companion] classes directory (${classesDir}): ${existsSync(classesDir) ? 'present' : 'missing (CQL-LS fallback will be used)'}`,
+  );
+  logger.info('=== End Diagnostics ===');
+  logger.show();
 }

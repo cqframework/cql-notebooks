@@ -5,10 +5,12 @@ import * as vscode from 'vscode';
 import { CompanionClient } from '../evaluator/companionClient';
 import { planIncrementalExecution } from '../evaluator/incrementalPlan';
 import { EvaluateResponse } from '../evaluator/protocol';
-import { findJava } from '../java/javaEnvironment';
+import { findJava, JavaRequirementError } from '../java/javaEnvironment';
 import { DataContext, resolveDataContext } from '../ig/dataContext';
 import { CqlDebugTarget } from '../debug/cqlDebugTarget';
 import { CqlLanguageClient } from '../languageServer/cqlLanguageClient';
+import { JarReadiness, JarResolutionError } from '../languageServer/jarProbe';
+import { JarReadinessManager } from '../languageServer/jarReadiness';
 import { resolveLanguageServerJar } from '../languageServer/lsLocator';
 import { ExecuteCqlRequest, ExecuteCqlResponse } from '../languageServer/protocol';
 import { logger } from '../util/logger';
@@ -68,8 +70,10 @@ export class CqlNotebookController implements vscode.Disposable {
   private readonly controller: vscode.NotebookController;
   private readonly queues = new Map<string, Promise<void>>();
   private readonly activeExecutions = new Map<vscode.NotebookCell, vscode.NotebookCellExecution>();
+  private readonly jarListener: vscode.Disposable | undefined;
   private executionCounter = 0;
   private companion: CompanionClient | undefined;
+  private companionJarPath: string | undefined;
 
   /** Last-run define values, shown in the cell status bar. */
   readonly cellStatusStore: CellStatusStore = createCellStatusStore();
@@ -77,6 +81,7 @@ export class CqlNotebookController implements vscode.Disposable {
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly client: CqlLanguageClient,
+    private readonly jarManager?: JarReadinessManager,
     companion?: CompanionClient,
   ) {
     this.companion = companion;
@@ -87,17 +92,51 @@ export class CqlNotebookController implements vscode.Disposable {
     );
     this.controller.supportedLanguages = ['cql'];
     this.controller.supportsExecutionOrder = true;
-    this.controller.description =
-      'Evaluates the notebook as one CQL library, incrementally via the companion evaluator.';
+    this.updateControllerDescription(this.jarManager?.state);
     this.controller.executeHandler = (cells, notebook) => this.onExecute(cells, notebook);
+
+    this.jarListener = this.jarManager?.onDidChangeState(readiness => {
+      this.updateControllerDescription(readiness);
+      if (
+        this.companion &&
+        readiness.jarPath &&
+        this.companionJarPath &&
+        readiness.jarPath !== this.companionJarPath
+      ) {
+        logger.info('[jar] Language server jar changed; resetting companion evaluator.');
+        this.companion.dispose();
+        this.companion = undefined;
+        this.companionJarPath = undefined;
+      }
+    });
   }
 
   dispose(): void {
+    this.jarListener?.dispose();
     this.controller.dispose();
     this.companion?.dispose();
     this.companion = undefined;
+    this.companionJarPath = undefined;
     this.activeExecutions.clear();
     this.queues.clear();
+  }
+
+  private updateControllerDescription(readiness?: JarReadiness): void {
+    switch (readiness?.state) {
+      case 'downloading':
+        this.controller.description =
+          'Downloading CQL Language Server jar… wait until ready to run cells.';
+        break;
+      case 'missing':
+      case 'error':
+        this.controller.description =
+          'CQL Language Server jar is not ready — download it or select a local jar first.';
+        break;
+      default:
+        this.controller.description =
+          'Evaluates the notebook as one CQL library, incrementally via the companion evaluator.';
+        break;
+    }
   }
 
   private onExecute(cells: vscode.NotebookCell[], notebook: vscode.NotebookDocument): void {
@@ -106,6 +145,15 @@ export class CqlNotebookController implements vscode.Disposable {
     );
     if (runnable.length === 0) {
       return;
+    }
+
+    // Do not start executing notebook cells until a usable CQL-LS jar is ready on disk.
+    if (this.jarManager) {
+      const readiness = this.jarManager.refresh();
+      if (readiness.state !== 'ready') {
+        this.jarManager.notifyNotReady('run');
+        return;
+      }
     }
 
     const runs: CellRun[] = runnable.map(cell => {
@@ -232,11 +280,17 @@ export class CqlNotebookController implements vscode.Disposable {
         this.endExecution(run.execution, run.cell, false);
       }
 
+      const actions =
+        error instanceof JarResolutionError || error instanceof JavaRequirementError
+          ? ['Show Log', 'Open Settings']
+          : ['Show Log'];
       void vscode.window
-        .showErrorMessage(`CQL notebook execution failed: ${message}`, 'Show Log')
+        .showErrorMessage(`CQL notebook execution failed: ${message}`, ...actions)
         .then(selection => {
           if (selection === 'Show Log') {
             void vscode.commands.executeCommand('cqlNotebook.showOutput');
+          } else if (selection === 'Open Settings') {
+            void vscode.commands.executeCommand('cqlNotebook.openSettings');
           }
         });
     }
@@ -458,18 +512,32 @@ export class CqlNotebookController implements vscode.Disposable {
       return this.companion;
     }
 
+    const classesDir = path.join(this.context.extensionPath, 'evaluator', 'classes');
+    if (!existsSync(classesDir)) {
+      logger.warn(
+        `Companion evaluator classes were not found at ${classesDir}; using CQL-LS whole-library evaluation.`,
+      );
+      return undefined;
+    }
+
     try {
       const configuration = vscode.workspace.getConfiguration('cqlNotebook');
       const java = await findJava(configuration.get<string>('javaPath', ''));
-      const jarPath = await resolveLanguageServerJar(this.context);
-      const classesDir = path.join(this.context.extensionPath, 'evaluator', 'classes');
+      logger.info(`Using Java ${java.version} from ${java.source} (${java.executable})`);
+      const jarPath = await resolveLanguageServerJar(this.context, 'companion evaluator');
       this.companion = new CompanionClient({
         javaExecutable: java.executable,
         jarPath,
         classesDir,
       });
+      this.companionJarPath = jarPath;
       return this.companion;
     } catch (error) {
+      // Java and jar resolution are shared prerequisites for CQL-LS too. Rethrowing avoids
+      // silently falling back to CQL-LS and retrying the exact same failing jar download.
+      if (error instanceof JarResolutionError || error instanceof JavaRequirementError) {
+        throw error;
+      }
       logger.warn(
         'Companion evaluator is unavailable; using CQL-LS whole-library evaluation.',
         error,

@@ -96,6 +96,21 @@
         "category": "CQL Notebook"
       },
       {
+        "command": "cqlNotebook.diagnoseLanguageServer",
+        "title": "Diagnose Language Server Setup",
+        "category": "CQL Notebook"
+      },
+      {
+        "command": "cqlNotebook.downloadLanguageServerJar",
+        "title": "Download Language Server Jar",
+        "category": "CQL Notebook"
+      },
+      {
+        "command": "cqlNotebook.selectLanguageServerJar",
+        "title": "Select Local Language Server Jar",
+        "category": "CQL Notebook"
+      },
+      {
         "command": "cqlNotebook.openSettings",
         "title": "Open Settings",
         "category": "CQL Notebook"
@@ -166,6 +181,15 @@
         },
         {
           "command": "cqlNotebook.showOutput"
+        },
+        {
+          "command": "cqlNotebook.diagnoseLanguageServer"
+        },
+        {
+          "command": "cqlNotebook.downloadLanguageServerJar"
+        },
+        {
+          "command": "cqlNotebook.selectLanguageServerJar"
         },
         {
           "command": "cqlNotebook.openSettings"

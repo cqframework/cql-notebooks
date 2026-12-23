@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { formatDetailedError } from '../languageServer/jarProbe';
 
 export type LogLevel = 'off' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
 
@@ -68,11 +69,11 @@ export const logger = new Logger();
 
 function formatError(error: unknown): string {
   if (error instanceof Error) {
-    return error.stack ?? `${error.name}: ${error.message}`;
+    const summary = formatDetailedError(error);
+    if (error.stack && !error.stack.includes(summary)) {
+      return `${summary}\n${error.stack}`;
+    }
+    return error.stack ?? summary;
   }
-  try {
-    return JSON.stringify(error);
-  } catch {
-    return String(error);
-  }
+  return formatDetailedError(error);
 }
