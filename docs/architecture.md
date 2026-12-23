@@ -195,22 +195,28 @@ shows no output.
 
 ## Roadmap
 
-1. **Diagnostics in cells.** Compile a virtual document, map diagnostics to cell ranges, and show
-   them through a `DiagnosticCollection`.
-2. **FHIR data sources (IG layouts delivered).** Selected test-case folders are the data
-   repository for companion and CQL-LS fallback ([ADR 0011](adr/0011-ig-repository-and-data.md)).
-   Authoring tooling (create/clone patients from the notebook) remains future work (item 6).
-3. **CQL value renderer.** A notebook renderer for `application/vnd.cql.result+json`: resources,
-   intervals, quantities, tuples, and lists.
-4. **Cell role toggle.** Commands and cell status bar entries for definition vs expression.
-5. **Per-cell language features.** The clean path is a CQL-LS notebook/virtual-document command that
-   understands cell boundaries, so hover and definitions can work without pretending each cell is
-   a library.
-6. **Test data authoring.** Create/clone patients and resources from the notebook, reusing the
-   conventions of `vscode-cql`.
-7. **In-cell stepping.** Debug This Define steps through the assembled library today. Jupyter-style
-   run-by-line inside cells would need a debug-capable kernel integration; the CQL-LS debug adapter
-   already exists, so this is UI work, not engine work.
+`cql-notebook` is positioned as the interactive verification, debugging, and review surface paired
+with `vscode-cql` and agentic authoring (`cql-mcp` / CQL-FHIR skills), rather than a competing CQL
+IDE or FHIR profile compiler ([ADR 0012](adr/0012-product-role-and-agent-boundary.md)).
+
+1. **CQL value renderer (next priority).** A custom notebook renderer for
+   `application/vnd.cql.result+json` (resources, intervals, quantities, tuples, and lists) so
+   agent-generated and interactive outputs are immediately scannable by clinical informaticists.
+2. **Inline data cells, precedence, and Standalone Mode.** Support optional inline FHIR JSON and
+   ValueSet cells with `notebook → repo → ~/.fhir/packages` precedence, visible override badges on
+   shadowed repo artifacts, and a `metadata.cql.standalone` toggle for zero-ceremony, single-file
+   repros ([ADR 0013](adr/0013-inline-data-cells-and-precedence.md)).
+3. **Layered companion overlay staging.** A VS Code–agnostic `.cql-notebook/<hash>/` overlay
+   module consumed by the companion evaluator (and reusable by `cql-mcp`) plus DAP `testCaseUri`
+   integration for inline patients ([ADR 0014](adr/0014-layered-overlay-staging.md)).
+4. **Diagnostics in cells and role toggles.** Compile a virtual document, map diagnostics (including
+   duplicate `define` checks) to cell ranges via a `DiagnosticCollection`, and expose cell role
+   toggles (definition vs. expression vs. data).
+5. **Secondary review and enablement workflows.** Interactive onboarding/Connectathon exercises,
+   runnable shared-library documentation, and exportable clinical sign-off snapshots.
+6. **Per-cell language features and in-cell stepping.** Lightweight hover/go-to-definition via a
+   cell-boundary-aware CQL-LS command and Jupyter-style in-cell stepping on top of the existing DAP
+   adapter.
 
 ## Testing
 

@@ -105,3 +105,14 @@ Expected: `Base = 40` (include resolved from `input/cql`) and `PatientCount = 1`
 - Editing a later define does not refresh an earlier define that references it → accepted
   suffix-rule caveat (ADR [0009](adr/0009-companion-incremental-evaluator.md)).
 - `config.json` parameters currently merge at the global level only.
+
+## 3. UAT feedback tracking
+
+During UAT sessions with clinical informaticists (CIs), capture observations across two tracks to
+guide roadmap prioritization:
+
+- **Authoring friction (feeds `cql-mcp` / agent skills):** Note where CIs stall on CQL syntax,
+  FHIR resource structure, profile constraints, or test-case setup.
+- **Verification & sharing value (feeds `cql-notebook`):** Note where CIs get the most value from
+  tweaking inputs, inspecting live cell outputs, debugging defines, or sharing runnable notebooks
+  (guiding renderer, inline data, and sign-off snapshot priorities).
