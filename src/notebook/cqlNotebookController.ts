@@ -12,7 +12,12 @@ import { CqlLanguageClient } from '../languageServer/cqlLanguageClient';
 import { resolveLanguageServerJar } from '../languageServer/lsLocator';
 import { ExecuteCqlRequest, ExecuteCqlResponse } from '../languageServer/protocol';
 import { logger } from '../util/logger';
-import { assembleNotebook, readCellRole, readCqlMetadata } from './notebookAssembler';
+import {
+  assembleNotebook,
+  findCellOrderViolations,
+  readCellRole,
+  readCqlMetadata,
+} from './notebookAssembler';
 import { createCellStatusStore, CellStatusStore, DefineValue } from './cellStatusStore';
 import { indexDefines, mapExecutionResult } from './resultMapper';
 import {
@@ -360,6 +365,15 @@ export class CqlNotebookController implements vscode.Disposable {
       value: cell.document.getText(),
       role: readCellRole(cell.metadata),
     }));
+
+    const orderViolations = findCellOrderViolations(inputs);
+    if (orderViolations.length > 0) {
+      const details = orderViolations.map(v => `cell ${v.cellIndex + 1}: ${v.message}`).join('\n');
+      throw new Error(
+        'Notebook cell order violates the CQL library structure (library? declarations* statements*). Move declaration cells before define/expression cells.\n' +
+          details,
+      );
+    }
 
     const assembly = assembleNotebook(inputs, {
       libraryName: metadata.libraryName ?? notebookBaseName(notebook.uri),

@@ -4,6 +4,7 @@ import {
   assembleNotebook,
   expressionDefineName,
   extractDefineNames,
+  findCellOrderViolations,
   firstMeaningfulToken,
   inferCellRole,
   isExpressionDefineName,
@@ -168,4 +169,56 @@ test('readCellRole accepts only known roles', () => {
   assert.equal(readCellRole({ cql: { role: 'auto' } }), 'auto');
   assert.equal(readCellRole({ cql: { role: 'other' } }), undefined);
   assert.equal(readCellRole(undefined), undefined);
+});
+
+test('findCellOrderViolations allows declarations before statements', () => {
+  assert.deepEqual(
+    findCellOrderViolations([
+      { index: 0, value: "using FHIR version '4.0.1'" },
+      { index: 1, value: "include FHIRHelpers version '4.0.1' called FHIRHelpers" },
+      { index: 2, value: 'parameter "Measurement Period" Interval<DateTime>' },
+      { index: 3, value: 'context Patient' },
+      { index: 4, value: 'define "X": 1' },
+      { index: 5, value: '2 + 2' },
+    ]),
+    [],
+  );
+});
+
+test('findCellOrderViolations flags a declaration after a define', () => {
+  const violations = findCellOrderViolations([
+    { index: 0, value: 'define "X": 1' },
+    { index: 1, value: "using FHIR version '4.0.1'" },
+  ]);
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].cellIndex, 1);
+  assert.match(violations[0].message, /using/);
+  assert.match(violations[0].message, /before/);
+});
+
+test('findCellOrderViolations flags a declaration after an expression cell', () => {
+  const violations = findCellOrderViolations([
+    { index: 0, value: '1 + 1' },
+    { index: 1, value: "include FHIRHelpers version '4.0.1'" },
+  ]);
+  assert.equal(violations.length, 1);
+  assert.equal(violations[0].cellIndex, 1);
+});
+
+test('findCellOrderViolations flags a library declaration in a cell', () => {
+  const violations = findCellOrderViolations([{ index: 0, value: "library Foo version '1.0.0'" }]);
+  assert.equal(violations.length, 1);
+  assert.match(violations[0].message, /library/);
+});
+
+test('findCellOrderViolations ignores empty cells and unknown fragments', () => {
+  assert.deepEqual(
+    findCellOrderViolations([
+      { index: 0, value: '   ' },
+      { index: 1, value: '// just a comment' },
+      { index: 2, value: "using FHIR version '4.0.1'" },
+      { index: 3, value: 'define "X": 1' },
+    ]),
+    [],
+  );
 });

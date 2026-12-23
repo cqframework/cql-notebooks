@@ -1,5 +1,6 @@
 import {
   AssembledSegment,
+  CellOrderViolation,
   CellRole,
   CqlNotebookMetadata,
   NotebookAssembly,
@@ -25,6 +26,42 @@ const DECLARATION_KEYWORDS = new Set([
   'context',
   'define',
 ]);
+
+/**
+ * CQL 1.5.3 grammar (`libraryDefinition? definition* statement*`): declarations must appear before
+ * statements (`define`/`context`/function). A `library` declaration, if present, must be first.
+ * See https://cql.hl7.org/N1A/08-a-cqlsyntax.html#declarations-2
+ */
+const DEFINITION_KEYWORDS = new Set([
+  'using',
+  'include',
+  'codesystem',
+  'valueset',
+  'code',
+  'concept',
+  'parameter',
+]);
+const STATEMENT_KEYWORDS = new Set(['define', 'context']);
+const LIBRARY_KEYWORD = 'library';
+
+type CqlSection = 'library' | 'definition' | 'statement';
+
+function classifyKeyword(keyword: string | undefined): CqlSection | undefined {
+  if (!keyword) {
+    return undefined;
+  }
+  const lower = keyword.toLowerCase();
+  if (lower === LIBRARY_KEYWORD) {
+    return 'library';
+  }
+  if (DEFINITION_KEYWORDS.has(lower)) {
+    return 'definition';
+  }
+  if (STATEMENT_KEYWORDS.has(lower)) {
+    return 'statement';
+  }
+  return undefined;
+}
 
 const DEFINE_PATTERN =
   /^\s*define\s+(?:(?:private|public)\s+)?(?:fluent\s+)?(?:function\s+)?(?:"((?:[^"\\]|\\.)*)"|([A-Za-z_][A-Za-z0-9_]*))\s*(?:\([^)]*\))?\s*:/i;
@@ -212,6 +249,67 @@ export function readCellRole(metadata: unknown): CellRole | undefined {
   }
   const role = metadata.cql.role;
   return role === 'definition' || role === 'expression' || role === 'auto' ? role : undefined;
+}
+
+/**
+ * Checks notebook cell order against the CQL library structure.
+ *
+ * CQL 1.5.3 grammar: `library libraryDefinition? definition* statement* EOF`
+ * (https://cql.hl7.org/N1A/08-a-cqlsyntax.html#declarations-2). Declarations
+ * (`using`, `include`, `codesystem`, `valueset`, `code`, `concept`, `parameter`) must come
+ * before statements (`define`, `context`, and bare expression cells, which assemble as defines).
+ * A `library` declaration is not allowed in cells because the assembler generates the header.
+ */
+export function findCellOrderViolations(cells: readonly NotebookCellInput[]): CellOrderViolation[] {
+  const violations: CellOrderViolation[] = [];
+  let seenStatement = false;
+  let seenLibrary = false;
+
+  for (const cell of cells) {
+    const source = normalizeNewlines(cell.value);
+    if (source.trim().length === 0) {
+      continue;
+    }
+
+    const role = resolveCellRole(source, cell.role);
+    const keyword = firstMeaningfulToken(source)?.toLowerCase();
+    // Prefer the grammar for actual CQL keywords; fall back to role for unknown/empty fragments.
+    const section = classifyKeyword(keyword) ?? (role === 'expression' ? 'statement' : undefined);
+
+    if (section === 'library') {
+      // The assembler emits the library header; a library declaration in a cell would duplicate it.
+      violations.push({
+        cellIndex: cell.index,
+        keyword: keyword ?? LIBRARY_KEYWORD,
+        message:
+          'A `library` declaration is not allowed in a notebook cell. The notebook name and version set the library header automatically.',
+      });
+      seenLibrary = true;
+      continue;
+    }
+
+    if (section === 'statement') {
+      seenStatement = true;
+      continue;
+    }
+
+    if (section === 'definition') {
+      if (seenStatement) {
+        const label = keyword ? `\`${keyword}\`` : 'This declaration';
+        violations.push({
+          cellIndex: cell.index,
+          keyword,
+          message: `${label} must appear before any \`define\`/expression cells. CQL requires declarations (using/include/parameter/terminology) before definitions.`,
+        });
+      }
+      continue;
+    }
+
+    // Unknown fragment: don't block. (e.g. a definition-role cell starting with an unfamiliar token)
+    void seenLibrary;
+  }
+
+  return violations;
 }
 
 function sanitizeLibraryVersion(version: string | undefined): string {

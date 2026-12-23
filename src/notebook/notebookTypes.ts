@@ -36,6 +36,14 @@ export interface AssembledSegment {
   defineNames: string[];
 }
 
+/** A CQL library ordering problem detected in notebook cell layout (ADR 0007 / CQL grammar). */
+export interface CellOrderViolation {
+  cellIndex: number;
+  /** The declaration/statement keyword that makes this cell misplaced, when known. */
+  keyword?: string;
+  message: string;
+}
+
 export interface NotebookAssembly {
   libraryName: string;
   libraryVersion: string;
