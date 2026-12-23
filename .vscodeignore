@@ -2,6 +2,7 @@
 src/**
 docs/**
 samples/**
+resources/**
 e2e/**
 .git/**
 .github/**

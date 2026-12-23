@@ -1,0 +1,66 @@
+{
+ "nbformat": 4,
+ "nbformat_minor": 5,
+ "metadata": {
+  "kernelspec": {
+   "name": "cql",
+   "display_name": "CQL",
+   "language": "cql"
+  },
+  "language_info": {
+   "name": "cql",
+   "file_extension": ".cql",
+   "mimetype": "text/x-cql"
+  },
+  "cql": {
+   "fhirVersion": "R4",
+   "libraryVersion": "1.0.0"
+  }
+ },
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "d3f1a8b2-7c4e-4b9a-9f12-3e4a5b6c7d01",
+   "metadata": {},
+   "source": [
+    "# Hello World CQL Notebook\n",
+    "\n",
+    "A minimal test notebook for debugging and verifying the CQL Notebook extension.\n",
+    "\n",
+    "Run individual cells or use **Run All** to evaluate the library."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "id": "d3f1a8b2-7c4e-4b9a-9f12-3e4a5b6c7d02",
+   "metadata": {},
+   "source": "using FHIR version '4.0.1'",
+   "execution_count": null,
+   "outputs": []
+  },
+  {
+   "cell_type": "code",
+   "id": "d3f1a8b2-7c4e-4b9a-9f12-3e4a5b6c7d03",
+   "metadata": {},
+   "source": "define \"Greeting\": 'Hello, World!'",
+   "execution_count": null,
+   "outputs": []
+  },
+  {
+   "cell_type": "code",
+   "id": "d3f1a8b2-7c4e-4b9a-9f12-3e4a5b6c7d04",
+   "metadata": {},
+   "source": "\"Greeting\"",
+   "execution_count": null,
+   "outputs": []
+  },
+  {
+   "cell_type": "code",
+   "id": "d3f1a8b2-7c4e-4b9a-9f12-3e4a5b6c7d05",
+   "metadata": {},
+   "source": "Sum({ 1, 2, 3 })",
+   "execution_count": null,
+   "outputs": []
+  }
+ ]
+}
