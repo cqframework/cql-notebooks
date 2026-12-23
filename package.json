@@ -24,12 +24,12 @@
   "main": "./dist/extension.js",
   "repository": {
     "type": "git",
-    "url": "https://github.com/cqframework/cql-notebook"
+    "url": "https://github.com/raleigh-g-thompson/cql-notebook"
   },
   "bugs": {
-    "url": "https://github.com/cqframework/cql-notebook/issues"
+    "url": "https://github.com/raleigh-g-thompson/cql-notebook/issues"
   },
-  "homepage": "https://github.com/cqframework/cql-notebook#readme",
+  "homepage": "https://github.com/raleigh-g-thompson/cql-notebook#readme",
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false
