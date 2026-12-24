@@ -226,6 +226,7 @@ export class CqlNotebookController implements vscode.Disposable {
         expressions: plan.evaluate,
         invalidate: plan.invalidate,
         reset: plan.reset,
+        clearCache: plan.clearCache,
         data,
       });
       const response = outcome.response;
@@ -306,6 +307,7 @@ export class CqlNotebookController implements vscode.Disposable {
     expressions: string[];
     invalidate: string[];
     reset: boolean;
+    clearCache: boolean;
     data?: DataContext;
   }): Promise<EvaluationOutcome> {
     const companion = await this.ensureCompanion();
@@ -319,7 +321,9 @@ export class CqlNotebookController implements vscode.Disposable {
           expressions: args.expressions,
           invalidate: args.invalidate,
           reset: args.reset,
+          clearCache: args.clearCache,
           fhirVersion: args.fhirVersion,
+          igRoot: args.data?.igRoot,
           modelUri: args.data?.modelUri,
           terminologyDir: args.data?.terminologyDir,
           includePaths: args.data?.includePaths,

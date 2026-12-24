@@ -12,14 +12,15 @@ const assembly = assembleNotebook(
   { libraryName: 'Test' },
 );
 
-test('run all evaluates every define and resets', () => {
+test('run all evaluates every define and clears cache without resetting', () => {
   const plan = planIncrementalExecution({
     segments: assembly.segments,
     primaryCellIndex: 0,
     requestedCellIndices: assembly.segments.map(segment => segment.cellIndex),
   });
 
-  assert.equal(plan.reset, true);
+  assert.equal(plan.reset, false);
+  assert.equal(plan.clearCache, true);
   assert.deepEqual(plan.evaluate, ['Greeting', '__cell_1', 'Count']);
   assert.deepEqual(plan.invalidate, ['Greeting', '__cell_1', 'Count']);
   assert.deepEqual(plan.targetCellIndices, [0, 1, 2]);
@@ -33,6 +34,7 @@ test('run middle cell evaluates that cell and later only', () => {
   });
 
   assert.equal(plan.reset, false);
+  assert.equal(plan.clearCache, false);
   assert.deepEqual(plan.evaluate, ['__cell_1', 'Count']);
   assert.deepEqual(plan.invalidate, ['__cell_1', 'Count']);
   assert.deepEqual(plan.targetCellIndices, [1, 2]);
@@ -46,7 +48,8 @@ test('empty segments produce an empty plan', () => {
     requestedCellIndices: [],
   });
 
-  assert.equal(plan.reset, true);
+  assert.equal(plan.reset, false);
+  assert.equal(plan.clearCache, false);
   assert.deepEqual(plan.evaluate, []);
   assert.deepEqual(plan.invalidate, []);
   assert.deepEqual(plan.targetCellIndices, []);

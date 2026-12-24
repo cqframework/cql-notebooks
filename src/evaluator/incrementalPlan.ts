@@ -6,14 +6,16 @@ export interface IncrementalPlan {
   /** Cells whose outputs should be updated. */
   targetCellIndices: number[];
   reset: boolean;
+  clearCache: boolean;
 }
 
 /**
  * Plans a suffix evaluation for one notebook run.
  *
- * A full run (every assembled cell was requested) evaluates and invalidates every define, and
- * resets the companion session. A partial run evaluates the primary cell and every later segment;
- * upstream defines are left in the engine cache.
+ * A full run (every assembled cell was requested) evaluates and invalidates every define, and sets
+ * `clearCache: true` with `reset: false` to clear expression/function caches while keeping the warm
+ * session (IG, NPM packages, and compiled includes) intact. An empty-segments or partial run sets
+ * both `clearCache` and `reset` to `false`, leaving upstream defines in the engine cache.
  */
 export function planIncrementalExecution(args: {
   segments: AssembledSegment[];
@@ -29,7 +31,8 @@ export function planIncrementalExecution(args: {
       evaluate,
       invalidate: evaluate.slice(),
       targetCellIndices: segments.map(segment => segment.cellIndex),
-      reset: true,
+      reset: false,
+      clearCache: true,
     };
   }
 
@@ -40,6 +43,7 @@ export function planIncrementalExecution(args: {
     invalidate: evaluate.slice(),
     targetCellIndices: suffix.map(segment => segment.cellIndex),
     reset: false,
+    clearCache: false,
   };
 }
 
@@ -56,7 +60,7 @@ function isFullRun(
   requestedCellIndices: readonly number[],
 ): boolean {
   if (segments.length === 0) {
-    return true;
+    return false;
   }
   const requested = new Set(requestedCellIndices);
   return segments.every(segment => requested.has(segment.cellIndex));
