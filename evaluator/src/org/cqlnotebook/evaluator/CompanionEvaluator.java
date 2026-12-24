@@ -38,10 +38,18 @@ import kotlin.Pair;
 import kotlinx.io.Source;
 import org.cqframework.cql.cql2elm.CqlCompilerException;
 import org.cqframework.cql.cql2elm.CqlTranslator;
+import org.cqframework.cql.cql2elm.DefaultModelInfoProvider;
 import org.cqframework.cql.cql2elm.LibraryManager;
 import org.cqframework.cql.cql2elm.LibrarySourceProvider;
 import org.cqframework.cql.cql2elm.ModelManager;
 import org.cqframework.cql.cql2elm.model.CompiledLibrary;
+import org.cqframework.fhir.npm.LibraryLoader;
+import org.cqframework.fhir.npm.NpmLibrarySourceProvider;
+import org.cqframework.fhir.npm.NpmModelInfoProvider;
+import org.cqframework.fhir.npm.NpmProcessor;
+import org.cqframework.fhir.utilities.IGContext;
+import org.hl7.cql.model.NamespaceInfo;
+import org.hl7.cql.model.NamespaceManager;
 import org.hl7.elm.r1.ExpressionDef;
 import org.hl7.elm.r1.FunctionDef;
 import org.hl7.elm.r1.Library;
@@ -58,6 +66,7 @@ import org.opencds.cqf.cql.ls.core.utility.Converters;
 import org.opencds.cqf.cql.ls.server.repository.ig.standard.IgStandardRepository;
 import org.opencds.cqf.fhir.cql.Engines;
 import org.opencds.cqf.fhir.cql.EvaluationSettings;
+import org.opencds.cqf.fhir.cql.engine.retrieve.RetrieveSettings;
 import org.opencds.cqf.fhir.utility.repository.ProxyRepository;
 
 public final class CompanionEvaluator {
@@ -133,6 +142,7 @@ public final class CompanionEvaluator {
   }
 
   private ObjectNode evaluate(JsonNode req) throws Exception {
+    long totalStart = System.nanoTime();
     String id = text(req, "id");
     String sessionId = text(req, "sessionId");
     if (sessionId == null || sessionId.isEmpty()) {
@@ -142,13 +152,16 @@ public final class CompanionEvaluator {
     String libraryName = text(req, "libraryName");
     String libraryVersion = text(req, "libraryVersion");
     String fhirVersion = text(req, "fhirVersion");
+    String igRoot = emptyToNull(text(req, "igRoot"));
     String modelUri = emptyToNull(text(req, "modelUri"));
     String terminologyDir = emptyToNull(text(req, "terminologyDir"));
     List<String> includePaths = stringList(req.get("includePaths"));
     boolean reset = req.path("reset").asBoolean(false);
+    boolean clearCache = req.has("clearCache") && req.get("clearCache").asBoolean(false);
     List<String> requested = stringList(req.get("expressions"));
     List<String> invalidate = stringList(req.get("invalidate"));
 
+    long sessionStart = System.nanoTime();
     Session session = sessions.get(sessionId);
     if (session == null
         || reset
@@ -156,6 +169,7 @@ public final class CompanionEvaluator {
         || !Objects.equals(session.libraryName, libraryName)
         || !Objects.equals(session.libraryDir, libraryDir)
         || !Objects.equals(session.libraryVersion, libraryVersion)
+        || !Objects.equals(session.igRoot, igRoot)
         || !Objects.equals(session.modelUri, modelUri)
         || !Objects.equals(session.terminologyDir, terminologyDir)
         || !Objects.equals(session.includePaths, includePaths)) {
@@ -166,6 +180,7 @@ public final class CompanionEvaluator {
                 libraryName,
                 libraryVersion,
                 fhirVersion,
+                igRoot,
                 modelUri,
                 terminologyDir,
                 includePaths);
@@ -174,6 +189,7 @@ public final class CompanionEvaluator {
       }
       sessions.put(sessionId, session);
     }
+    long sessionNanos = System.nanoTime() - sessionStart;
 
     if (libraryName == null || libraryName.isEmpty()) {
       return error(id, "libraryName is required");
@@ -182,6 +198,7 @@ public final class CompanionEvaluator {
       return error(id, "libraryDir is required");
     }
 
+    long hashStart = System.nanoTime();
     File cqlFile = resolveCqlFile(libraryDir, libraryName, libraryVersion);
     if (cqlFile == null || !cqlFile.isFile()) {
       return error(id, "CQL file not found for " + libraryName);
@@ -193,19 +210,29 @@ public final class CompanionEvaluator {
       removeCompiled(session.libraryManager, libraryId);
       session.sourceHash = hash;
     }
+    long hashNanos = System.nanoTime() - hashStart;
 
+    long compileStart = System.nanoTime();
     List<CqlCompilerException> compileErrors = new ArrayList<>();
     CompiledLibrary compiled = session.libraryManager.resolveLibrary(libraryId, compileErrors);
+    long compileNanos = System.nanoTime() - compileStart;
     if (CqlCompilerException.hasErrors(compileErrors)) {
       return error(id, compileErrors.get(0).getMessage());
     }
 
+    long evictStart = System.nanoTime();
     Set<String> functionNames = functionNames(compiled);
     Cache cache = session.engine.getCache();
-    evictExpressions(cache, libraryId, invalidate);
-    if (reset || containsAny(functionNames, invalidate)) {
+    if (clearCache && !reset) {
+      cache.getExpressions().clear();
       cache.getFunctionResults().clear();
+    } else {
+      evictExpressions(cache, libraryId, invalidate);
+      if (reset || containsAny(functionNames, invalidate)) {
+        cache.getFunctionResults().clear();
+      }
     }
+    long evictNanos = System.nanoTime() - evictStart;
 
     List<String> names = requested;
     if (names.isEmpty()) {
@@ -239,6 +266,7 @@ public final class CompanionEvaluator {
       }
     }
 
+    long paramsStart = System.nanoTime();
     Map<String, Value> paramValues;
     try {
       paramValues = parseParameterValues(req.get("parameters"));
@@ -248,7 +276,9 @@ public final class CompanionEvaluator {
     if (paramValues != null && !paramValues.isEmpty()) {
       paramsBuilder.setParameters(paramValues);
     }
+    long paramsNanos = System.nanoTime() - paramsStart;
 
+    long evalStart = System.nanoTime();
     EvaluationResult evalResult = null;
     if (!names.isEmpty()) {
       EvaluationResults results = session.engine.evaluate(paramsBuilder.build());
@@ -264,6 +294,7 @@ public final class CompanionEvaluator {
         evalResult = results.getOnlyResultOrThrow();
       }
     }
+    long evalNanos = System.nanoTime() - evalStart;
 
     List<String> evaluated = new ArrayList<>();
     List<String> reused = new ArrayList<>();
@@ -308,7 +339,21 @@ public final class CompanionEvaluator {
       reusedArr.add(name);
     }
     resp.putArray("logs");
+    long totalNanos = System.nanoTime() - totalStart;
+    ObjectNode timings = mapper.createObjectNode();
+    timings.put("session", nanosToMs(sessionNanos));
+    timings.put("hash", nanosToMs(hashNanos));
+    timings.put("compile", nanosToMs(compileNanos));
+    timings.put("evict", nanosToMs(evictNanos));
+    timings.put("params", nanosToMs(paramsNanos));
+    timings.put("evaluate", nanosToMs(evalNanos));
+    timings.put("total", nanosToMs(totalNanos));
+    resp.set("timingsMs", timings);
     return resp;
+  }
+
+  private static double nanosToMs(long nanos) {
+    return Math.round((nanos / 1_000_000.0) * 100.0) / 100.0;
   }
 
   private static Session createSession(
@@ -316,6 +361,7 @@ public final class CompanionEvaluator {
       String libraryName,
       String libraryVersion,
       String fhirVersion,
+      String igRoot,
       String modelUri,
       String terminologyDir,
       List<String> includePaths) {
@@ -324,9 +370,12 @@ public final class CompanionEvaluator {
     session.libraryName = libraryName;
     session.libraryVersion = libraryVersion;
     session.fhirVersion = fhirVersion;
+    session.igRoot = igRoot;
     session.modelUri = modelUri;
     session.terminologyDir = terminologyDir;
     session.includePaths = new ArrayList<>(includePaths);
+
+    IgNpmSetup igNpm = initIgNpm(igRoot);
 
     if (modelUri == null) {
       ModelManager mm = new ModelManager();
@@ -336,6 +385,10 @@ public final class CompanionEvaluator {
       }
       for (String includePath : includePaths) {
         lm.getLibrarySourceLoader().registerProvider(new DirLibrarySourceProvider(includePath));
+      }
+      registerLocalModelInfoProviders(mm, libraryDir, includePaths);
+      if (igNpm != null) {
+        registerNpmOnManagers(igNpm, mm, lm);
       }
       CqlEngine engine = new CqlEngine(new Environment(lm));
       engine.getCache().setExpressionCaching(true);
@@ -360,17 +413,147 @@ public final class CompanionEvaluator {
             : data;
     IRepository repo = new ProxyRepository(data, data, terminology);
     EvaluationSettings settings = EvaluationSettings.getDefault();
+    settings
+        .getRetrieveSettings()
+        .setSearchParameterMode(RetrieveSettings.SEARCH_FILTER_MODE.FILTER_IN_MEMORY)
+        .setTerminologyParameterMode(RetrieveSettings.TERMINOLOGY_FILTER_MODE.FILTER_IN_MEMORY);
     if (libraryDir != null) {
       settings.getLibrarySourceProviders().add(new DirLibrarySourceProvider(libraryDir));
     }
     for (String includePath : includePaths) {
       settings.getLibrarySourceProviders().add(new DirLibrarySourceProvider(includePath));
     }
+    if (igNpm != null && igNpm.npmProcessor != null) {
+      settings.setNpmProcessor(igNpm.npmProcessor);
+      if (igNpm.npmProcessor.getNamespaces() != null) {
+        for (NamespaceInfo ns : igNpm.npmProcessor.getNamespaces()) {
+          registerSettingsNamespace(settings, ns);
+        }
+      }
+      registerSettingsNamespace(settings, igNpm.npmProcessor.getIgNamespace());
+    }
     CqlEngine engine = Engines.forRepository(repo, settings);
     engine.getCache().setExpressionCaching(true);
     session.engine = engine;
     session.libraryManager = engine.getEnvironment().getLibraryManager();
+    registerLocalModelInfoProviders(
+        session.libraryManager.getModelManager(), libraryDir, includePaths);
+    if (igNpm != null) {
+      registerNpmOnManagers(
+          igNpm, session.libraryManager.getModelManager(), session.libraryManager);
+    }
     return session;
+  }
+
+  private static void registerLocalModelInfoProviders(
+      ModelManager modelManager, String libraryDir, List<String> includePaths) {
+    if (modelManager == null) {
+      return;
+    }
+    registerLocalModelInfoProvider(modelManager, libraryDir);
+    if (includePaths != null) {
+      for (String includePath : includePaths) {
+        registerLocalModelInfoProvider(modelManager, includePath);
+      }
+    }
+  }
+
+  private static void registerLocalModelInfoProvider(ModelManager modelManager, String dir) {
+    if (dir == null || dir.isBlank()) {
+      return;
+    }
+    File folder = uriToPath(dir).toFile();
+    if (!folder.isDirectory()) {
+      return;
+    }
+    DefaultModelInfoProvider provider =
+        new DefaultModelInfoProvider(new kotlinx.io.files.Path(folder));
+    modelManager.getModelInfoLoader().registerModelInfoProvider(provider, true);
+  }
+
+  private static IgNpmSetup initIgNpm(String igRoot) {
+    if (igRoot == null || igRoot.isBlank()) {
+      return null;
+    }
+    try {
+      Path igPath = uriToPath(igRoot);
+      Path iniPath = igPath.resolve("ig.ini");
+      if (!Files.isRegularFile(iniPath)) {
+        return null;
+      }
+      IGContext igContext = new IGContext();
+      igContext.initializeFromIni(iniPath.toAbsolutePath().toString());
+      NpmProcessor npmProcessor = new NpmProcessor(igContext);
+      return new IgNpmSetup(igContext, npmProcessor);
+    } catch (Exception e) {
+      throw new IllegalArgumentException(
+          "Failed to initialize IG context for igRoot '" + igRoot + "': " + messageOf(e), e);
+    }
+  }
+
+  private static void registerNpmOnManagers(
+      IgNpmSetup igNpm, ModelManager modelManager, LibraryManager lm) {
+    NpmProcessor npmProcessor = igNpm.npmProcessor;
+    if (npmProcessor == null) {
+      return;
+    }
+    try {
+      if (npmProcessor.getPackageManager() != null) {
+        LibraryLoader reader = new LibraryLoader(igNpm.igContext.getFhirVersion());
+        modelManager
+            .getModelInfoLoader()
+            .registerModelInfoProvider(
+                new NpmModelInfoProvider(
+                    npmProcessor.getPackageManager().getNpmList(),
+                    reader,
+                    npmProcessor.getPackageManager()));
+        lm.getLibrarySourceLoader()
+            .registerProvider(
+                new NpmLibrarySourceProvider(
+                    npmProcessor.getPackageManager().getNpmList(),
+                    reader,
+                    npmProcessor.getPackageManager()));
+      }
+      NamespaceManager namespaceManager = lm.getNamespaceManager();
+      if (npmProcessor.getNamespaces() != null) {
+        for (NamespaceInfo ns : npmProcessor.getNamespaces()) {
+          addNamespaceIfMissing(namespaceManager, ns);
+        }
+      }
+      addNamespaceIfMissing(namespaceManager, npmProcessor.getIgNamespace());
+    } catch (Exception e) {
+      throw new IllegalArgumentException(
+          "Failed to register IG NPM providers and namespaces: " + messageOf(e), e);
+    }
+  }
+
+  private static void addNamespaceIfMissing(NamespaceManager namespaceManager, NamespaceInfo ns) {
+    if (namespaceManager == null || !isValidNamespace(ns)) {
+      return;
+    }
+    if (namespaceManager.resolveNamespaceUri(ns.getName()) == null) {
+      try {
+        namespaceManager.addNamespace(ns);
+      } catch (RuntimeException ignored) {
+        // Ignore duplicate name or URI across transitive NPM packages (e.g. R4 + R5 core/tx).
+      }
+    }
+  }
+
+  private static void registerSettingsNamespace(EvaluationSettings settings, NamespaceInfo ns) {
+    if (isValidNamespace(ns)
+        && !settings.getRegisteredNamespaces().containsKey(ns.getName())
+        && !settings.getRegisteredNamespaces().containsValue(ns.getUri())) {
+      settings.addRegisteredNamespace(ns.getName(), ns.getUri());
+    }
+  }
+
+  private static boolean isValidNamespace(NamespaceInfo ns) {
+    return ns != null
+        && ns.getName() != null
+        && !ns.getName().isEmpty()
+        && ns.getUri() != null
+        && !ns.getUri().isEmpty();
   }
 
   static Map<String, Value> parseParameterValues(JsonNode parametersNode) throws Exception {
@@ -666,6 +849,16 @@ public final class CompanionEvaluator {
     return e.getClass().getSimpleName();
   }
 
+  private static final class IgNpmSetup {
+    final IGContext igContext;
+    final NpmProcessor npmProcessor;
+
+    IgNpmSetup(IGContext igContext, NpmProcessor npmProcessor) {
+      this.igContext = igContext;
+      this.npmProcessor = npmProcessor;
+    }
+  }
+
   private static final class Session {
     CqlEngine engine;
     LibraryManager libraryManager;
@@ -673,6 +866,7 @@ public final class CompanionEvaluator {
     String libraryName;
     String libraryVersion;
     String fhirVersion;
+    String igRoot;
     String modelUri;
     String terminologyDir;
     List<String> includePaths;

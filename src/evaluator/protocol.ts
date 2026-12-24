@@ -17,7 +17,11 @@ export interface EvaluateRequest {
   invalidate?: string[];
   /** If true, drop the session engine (new compile + empty cache). */
   reset?: boolean;
+  /** If true (and `reset` is false), clear expression and function caches on the warm session. */
+  clearCache?: boolean;
   fhirVersion?: FhirVersion;
+  /** Optional IG root directory or file URI (with `ig.ini`) for package and namespace resolution. */
+  igRoot?: string;
   /** File URI of the selected test-case folder (FHIR data root). */
   modelUri?: string;
   /** Directory used as the terminology root (typically `{igRoot}/input`). */
@@ -45,6 +49,16 @@ export interface ExpressionValue {
   cached?: boolean;
 }
 
+export interface EvaluateTimingsMs {
+  session: number;
+  hash: number;
+  compile: number;
+  evict: number;
+  params: number;
+  evaluate: number;
+  total: number;
+}
+
 export interface EvaluateSuccessResponse {
   id: string;
   ok: true;
@@ -53,6 +67,7 @@ export interface EvaluateSuccessResponse {
   evaluated?: string[];
   reused?: string[];
   logs?: string[];
+  timingsMs?: EvaluateTimingsMs;
 }
 
 export interface EvaluateErrorResponse {
