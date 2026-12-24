@@ -266,6 +266,7 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./ && node scripts/compile-evaluator.js",
     "compile:evaluator": "node scripts/compile-evaluator.js",
+    "bench:evaluator": "node scripts/bench-evaluator.js",
     "compile:e2e": "tsc -p tsconfig.e2e.json",
     "watch": "tsc -watch -p ./",
     "clean": "node -e \"const fs=require('fs');for(const dir of ['dist','dist-e2e'])fs.rmSync(dir,{recursive:true,force:true})\"",
