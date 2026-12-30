@@ -272,7 +272,7 @@
     "compile:e2e": "tsc -p tsconfig.e2e.json",
     "watch": "node scripts/bundle.js --watch",
     "clean": "node -e \"const fs=require('fs');for(const dir of ['dist','dist-test','dist-e2e'])fs.rmSync(dir,{recursive:true,force:true})\"",
-    "test": "tsc -p tsconfig.test.json && node --test dist-test/test",
+    "test": "tsc -p tsconfig.test.json && node scripts/run-tests.js",
     "test:e2e": "npm run compile && npm run compile:e2e && node dist-e2e/runTests.js",
     "format": "prettier --write \"src/**/*.ts\" \"e2e/**/*.ts\" \"*.json\" \"docs/**/*.md\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"e2e/**/*.ts\" \"*.json\" \"docs/**/*.md\"",
