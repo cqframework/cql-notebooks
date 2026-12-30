@@ -1,0 +1,86 @@
+name: Dev Snapshot
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dev-release
+  cancel-in-progress: true
+
+jobs:
+  dev-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Formatting
+        run: npm run format:check
+
+      - name: Download pinned CQL-LS JAR
+        run: |
+          JAR_PATH=$(node scripts/download-ls-jar.js /tmp)
+          echo "CQL_NOTEBOOK_TEST_JAR=$JAR_PATH" >> "$GITHUB_ENV"
+
+      - name: Package dev VSIX
+        id: pkg
+        run: |
+          BASE_VERSION=$(node -p "require('./package.json').version")
+          DEV_VERSION="${BASE_VERSION}-dev.${GITHUB_RUN_NUMBER}"
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          npx @vscode/vsce package "$DEV_VERSION" --no-update-package-json --no-git-tag-version --pre-release --out cql-notebook-dev.vsix
+          test -f evaluator/classes/org/cqlnotebook/evaluator/CompanionEvaluator.class
+          unzip -l cql-notebook-dev.vsix | grep -q "evaluator/classes/org/cqlnotebook/evaluator/CompanionEvaluator.class"
+          sha256sum cql-notebook-dev.vsix > SHA256SUMS.txt
+          echo "dev_version=${DEV_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish dev snapshot release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DEV_VERSION="${{ steps.pkg.outputs.dev_version }}"
+          SHORT_SHA="${{ steps.pkg.outputs.short_sha }}"
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git tag -f dev "${GITHUB_SHA}"
+          git push -f origin refs/tags/dev
+          cat > dev-notes.md <<EOF
+          > **Dev Snapshot:** Rolling build from \`main\`, overwritten on each push, and never published to the VS Code Marketplace.
+
+          - **Version:** \`${DEV_VERSION}\`
+          - **Commit:** \`${SHORT_SHA}\` (\`${GITHUB_SHA}\`)
+          - **Built (UTC):** \`${BUILT_AT}\`
+
+          ## Manual VSIX Installation
+
+          1. Download \`cql-notebook-dev.vsix\` from the release assets below (and optionally verify its checksum against \`SHA256SUMS.txt\`).
+          2. Install in VS Code via either:
+             - **CLI:** \`code --install-extension cql-notebook-dev.vsix\`
+             - **UI:** Open the **Extensions** view → click **⋯** (Views and More Actions) → **Install from VSIX...** → select \`cql-notebook-dev.vsix\`.
+          EOF
+          if gh release view dev >/dev/null 2>&1; then
+            gh release upload dev cql-notebook-dev.vsix SHA256SUMS.txt --clobber
+            gh release edit dev --title "Dev Snapshot (${DEV_VERSION})" --notes-file dev-notes.md --prerelease
+          else
+            gh release create dev cql-notebook-dev.vsix SHA256SUMS.txt --title "Dev Snapshot (${DEV_VERSION})" --notes-file dev-notes.md --prerelease
+          fi

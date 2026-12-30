@@ -1,0 +1,105 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate tag and release metadata
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ ! "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "ERROR: Invalid release tag '$TAG'." >&2
+            echo "VS Code Marketplace SemVer rules require numeric vMAJOR.MINOR.PATCH only (no pre-release or build suffixes): even MINOR = stable release, odd MINOR = pre-release." >&2
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [[ "$VERSION" != "$PKG_VERSION" ]]; then
+            echo "ERROR: Tag version '$VERSION' does not match package.json version '$PKG_VERSION'." >&2
+            exit 1
+          fi
+          if (( 10#$MINOR % 2 == 1 )); then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Formatting
+        run: npm run format:check
+
+      - name: Download pinned CQL-LS JAR
+        run: |
+          JAR_PATH=$(node scripts/download-ls-jar.js /tmp)
+          echo "CQL_NOTEBOOK_TEST_JAR=$JAR_PATH" >> "$GITHUB_ENV"
+
+      - name: Package VSIX
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          VSIX="cql-notebook-${VERSION}.vsix"
+          if [[ "${{ steps.meta.outputs.is_prerelease }}" == "true" ]]; then
+            npx @vscode/vsce package --pre-release --out "$VSIX"
+          else
+            npx @vscode/vsce package --out "$VSIX"
+          fi
+          test -f evaluator/classes/org/cqlnotebook/evaluator/CompanionEvaluator.class
+          unzip -l "$VSIX" | grep -q "evaluator/classes/org/cqlnotebook/evaluator/CompanionEvaluator.class"
+          sha256sum "$VSIX" > SHA256SUMS.txt
+
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          VSIX="cql-notebook-${VERSION}.vsix"
+          if [[ "${{ steps.meta.outputs.is_prerelease }}" == "true" ]]; then
+            TITLE="v${VERSION} (Pre-release)"
+          else
+            TITLE="v${VERSION}"
+          fi
+          cat > release-notes.md <<EOF
+          ## Manual VSIX Installation
+
+          1. Download \`${VSIX}\` from the release assets below (and optionally verify its checksum against \`SHA256SUMS.txt\`).
+          2. Install in VS Code via either:
+             - **UI:** Open the **Extensions** view → click **⋯** (Views and More Actions) → **Install from VSIX...** → select \`${VSIX}\`.
+             - **CLI:** \`code --install-extension ${VSIX}\`
+
+          ---
+          EOF
+          FLAGS=(--draft --title "$TITLE" --notes-file release-notes.md --generate-notes)
+          if [[ "${{ steps.meta.outputs.is_prerelease }}" == "true" ]]; then
+            FLAGS+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "$VSIX" SHA256SUMS.txt "${FLAGS[@]}"

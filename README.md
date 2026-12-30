@@ -19,6 +19,15 @@ small expression cells to inspect values — all without leaving the notebook.
 The extension downloads a pinned `cql-ls-server` jar from Maven Central on first execution, or
 uses a local jar if `cqlNotebook.languageServerJar` is set.
 
+## Install
+
+VS Code Marketplace publishing is not set up yet. In the meantime, download a `.vsix` package from [GitHub Releases](https://github.com/cqframework/cql-notebooks/releases) (versioned releases and pre-releases) or grab the rolling [dev snapshot](https://github.com/cqframework/cql-notebooks/releases/tag/dev) built automatically from `main`.
+
+Install the downloaded `.vsix` using either method:
+
+- **VS Code UI:** Open the **Extensions** view (`Ctrl+Shift+X` / `Cmd+Shift+X`), click the **⋯** (Views and More Actions) menu, choose **Install from VSIX...**, and select the downloaded `.vsix` file.
+- **CLI:** Run `code --install-extension cql-notebook-<version>.vsix` (or `cql-notebook-dev.vsix` for the dev snapshot).
+
 ## Quick start
 
 ```bash
@@ -125,6 +134,13 @@ npm run package       # build a .vsix
 ```
 
 Architecture decisions are recorded in [`docs/adr/`](docs/adr/README.md).
+
+## Versioning & Releases
+
+This extension follows the VS Code Marketplace SemVer convention in `package.json`: only numeric `MAJOR.MINOR.PATCH` versions are used, where an **even minor** number indicates a stable release (for example, `0.2.0`) and an **odd minor** number indicates a pre-release (for example, `0.1.0`).
+
+- **Versioned releases (`release.yml`):** Pushing a `vX.Y.Z` tag matching `package.json` validates the version, builds and tests the extension (including the companion JVM evaluator), and creates a draft GitHub Release with the `.vsix` and `SHA256SUMS.txt` attached (marked as a pre-release when `Y` is odd).
+- **Dev snapshots (`dev-release.yml`):** Every push to `main` (or manual workflow dispatch) builds a GitHub-only `dev` pre-release snapshot (`cql-notebook-dev.vsix` with version `<base>-dev.<run_number>`) and overwrites the rolling `dev` tag and release.
 
 ## Related Projects
 
