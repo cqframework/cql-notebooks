@@ -33,12 +33,12 @@ Notebook** from the Command Palette.
 
 A minimal notebook looks like this:
 
-| Cell | Type | Content |
-| --- | --- | --- |
-| 1 | Markdown | `# My first CQL notebook` |
-| 2 | CQL | `using FHIR version '4.0.1'` |
-| 3 | CQL | `define "Greeting": 'Hello from CQL'` |
-| 4 | CQL | `"Greeting"` |
+| Cell | Type     | Content                               |
+| ---- | -------- | ------------------------------------- |
+| 1    | Markdown | `# My first CQL notebook`             |
+| 2    | CQL      | `using FHIR version '4.0.1'`          |
+| 3    | CQL      | `define "Greeting": 'Hello from CQL'` |
+| 4    | CQL      | `"Greeting"`                          |
 
 Run the last cell (or **Run All**) to see the value.
 
@@ -82,14 +82,14 @@ setting. Unknown metadata is preserved.
 
 ## Settings
 
-| Setting | Default | Purpose |
-| --- | --- | --- |
-| `cqlNotebook.javaPath` | `""` | Java executable or JDK home. Empty uses `JAVA_HOME`, then `PATH`. |
-| `cqlNotebook.languageServerJar` | `""` | Local `cql-ls-server` jar. Empty downloads the pinned version. |
-| `cqlNotebook.languageServerVersion` | `5.1.0` | Server version to download. |
-| `cqlNotebook.defaultFhirVersion` | `R4` | FHIR model used when a notebook does not specify one. |
-| `cqlNotebook.startLanguageServerOnOpen` | `false` | Start Java when a notebook opens. |
-| `cqlNotebook.logLevel` | `info` | Extension log verbosity. |
+| Setting                                 | Default | Purpose                                                           |
+| --------------------------------------- | ------- | ----------------------------------------------------------------- |
+| `cqlNotebook.javaPath`                  | `""`    | Java executable or JDK home. Empty uses `JAVA_HOME`, then `PATH`. |
+| `cqlNotebook.languageServerJar`         | `""`    | Local `cql-ls-server` jar. Empty downloads the pinned version.    |
+| `cqlNotebook.languageServerVersion`     | `5.1.0` | Server version to download.                                       |
+| `cqlNotebook.defaultFhirVersion`        | `R4`    | FHIR model used when a notebook does not specify one.             |
+| `cqlNotebook.startLanguageServerOnOpen` | `false` | Start Java when a notebook opens.                                 |
+| `cqlNotebook.logLevel`                  | `info`  | Extension log verbosity.                                          |
 
 ## Project layout
 
@@ -125,6 +125,12 @@ npm run package       # build a .vsix
 ```
 
 Architecture decisions are recorded in [`docs/adr/`](docs/adr/README.md).
+
+## Related Projects
+
+[cql-language-server - The Java and Language Server Protocol based server that powers this extension.](https://github.com/cqframework/cql-language-server)
+[cql-translator - The ELM generation component used in this project.](https://github.com/cqframework/clinical_quality_language)
+[clinical-reasoning - The Java CQL runtime environment used in the extension.](https://github.com/cqframework/clinical-reasoning)
 
 ## License
 
