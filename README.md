@@ -128,9 +128,13 @@ Architecture decisions are recorded in [`docs/adr/`](docs/adr/README.md).
 
 ## Related Projects
 
-[cql-language-server - The Java and Language Server Protocol based server that powers this extension.](https://github.com/cqframework/cql-language-server)
-[cql-translator - The ELM generation component used in this project.](https://github.com/cqframework/clinical_quality_language)
-[clinical-reasoning - The Java CQL runtime environment used in the extension.](https://github.com/cqframework/clinical-reasoning)
+CQL Notebook, `vscode-cql`, and `cql-mcp` are independent tools that complement each other as part of a CQL authoring tooling suite for CQL/FHIR developers — you can use any of them on its own, or together across interactive exploration, full library authoring, and AI-assisted workflows.
+
+- [vscode-cql](https://github.com/cqframework/vscode-cql) — The VS Code extension for full CQL library authoring, execution, and debugging, which complements CQL Notebook.
+- [cql-mcp](https://github.com/cqframework/cql-mcp) — The Model Context Protocol (MCP) server for agent-driven CQL evaluation and debugging.
+- [cql-language-server](https://github.com/cqframework/cql-language-server) — The Java and Language Server Protocol based server that powers this extension.
+- [cql-translator](https://github.com/cqframework/clinical_quality_language) — The ELM generation component used in this project.
+- [clinical-reasoning](https://github.com/cqframework/clinical-reasoning) — The Java CQL runtime environment used in the extension.
 
 ## License
 
