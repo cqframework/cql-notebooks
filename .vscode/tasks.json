@@ -13,7 +13,6 @@
       "script": "watch",
       "group": "build",
       "isBackground": true,
-      "problemMatcher": "$tsc-watch",
       "label": "npm: watch"
     }
   ]

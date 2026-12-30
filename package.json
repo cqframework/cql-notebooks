@@ -263,18 +263,20 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./ && node scripts/compile-evaluator.js",
+    "vscode:prepublish": "npm run compile:prod",
+    "typecheck": "tsc --noEmit -p ./",
+    "compile": "npm run typecheck && node scripts/bundle.js && node scripts/compile-evaluator.js",
+    "compile:prod": "npm run typecheck && node scripts/bundle.js --production && node scripts/compile-evaluator.js",
     "compile:evaluator": "node scripts/compile-evaluator.js",
     "bench:evaluator": "node scripts/bench-evaluator.js",
     "compile:e2e": "tsc -p tsconfig.e2e.json",
-    "watch": "tsc -watch -p ./",
-    "clean": "node -e \"const fs=require('fs');for(const dir of ['dist','dist-e2e'])fs.rmSync(dir,{recursive:true,force:true})\"",
-    "test": "npm run compile && node --test dist/test",
+    "watch": "node scripts/bundle.js --watch",
+    "clean": "node -e \"const fs=require('fs');for(const dir of ['dist','dist-test','dist-e2e'])fs.rmSync(dir,{recursive:true,force:true})\"",
+    "test": "tsc -p tsconfig.test.json && node scripts/run-tests.js",
     "test:e2e": "npm run compile && npm run compile:e2e && node dist-e2e/runTests.js",
     "format": "prettier --write \"src/**/*.ts\" \"e2e/**/*.ts\" \"*.json\" \"docs/**/*.md\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"e2e/**/*.ts\" \"*.json\" \"docs/**/*.md\"",
-    "package": "npm run compile && npx @vscode/vsce package"
+    "package": "npm run compile:prod && npx @vscode/vsce package"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
@@ -284,6 +286,7 @@
     "@types/vscode": "^1.90.0",
     "@vscode/test-electron": "^2.5.2",
     "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.28.2",
     "prettier": "^3.3.3",
     "typescript": "^5.9.3"
   },
