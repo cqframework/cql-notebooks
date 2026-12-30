@@ -150,7 +150,7 @@ function vsCodeGlobalStorageJar(fileName) {
   } else {
     base = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
   }
-  return path.join(base, 'Code', 'User', 'globalStorage', 'cql-notebook.cql-notebook', 'jars', fileName);
+  return path.join(base, 'Code', 'User', 'globalStorage', 'cqframework.cql-notebook', 'jars', fileName);
 }
 
 function findJar(explicitJar) {

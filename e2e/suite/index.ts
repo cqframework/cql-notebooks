@@ -13,7 +13,7 @@ const POLL_INTERVAL_MS = 250;
  * small; detailed behavior is covered by the unit tests.
  */
 export async function run(): Promise<void> {
-  const extension = vscode.extensions.getExtension('cql-notebook.cql-notebook');
+  const extension = vscode.extensions.getExtension('cqframework.cql-notebook');
   assert.ok(extension, 'The CQL Notebook extension should be loaded in the Extension Host.');
   await extension.activate();
 

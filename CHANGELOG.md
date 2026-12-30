@@ -19,4 +19,4 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - ADR system with initial architecture decisions.
 - Unit tests for notebook assembly and result mapping.
 
-[Unreleased]: https://github.com/cqframework/cql-notebook/commits/main
+[Unreleased]: https://github.com/cqframework/cql-notebooks/commits/main

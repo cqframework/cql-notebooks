@@ -22,8 +22,8 @@ uses a local jar if `cqlNotebook.languageServerJar` is set.
 ## Quick start
 
 ```bash
-git clone https://github.com/cqframework/cql-notebook.git
-cd cql-notebook
+git clone https://github.com/cqframework/cql-notebooks.git
+cd cql-notebooks
 npm install
 npm run compile
 ```

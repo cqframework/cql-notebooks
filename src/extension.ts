@@ -75,7 +75,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('cqlNotebook.openSettings', () =>
       vscode.commands.executeCommand(
         'workbench.action.openSettings',
-        '@ext:cql-notebook.cql-notebook',
+        '@ext:cqframework.cql-notebook',
       ),
     ),
     vscode.workspace.onDidOpenNotebookDocument(onNotebookOpened),

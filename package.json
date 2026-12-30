@@ -3,7 +3,7 @@
   "displayName": "CQL Notebook",
   "description": "Jupyter-style notebooks for HL7 Clinical Quality Language (CQL), powered by the CQL Language Server",
   "version": "0.1.0",
-  "publisher": "cql-notebook",
+  "publisher": "cqframework",
   "license": "Apache-2.0",
   "author": "CQL Notebook contributors",
   "engines": {
@@ -24,12 +24,12 @@
   "main": "./dist/extension.js",
   "repository": {
     "type": "git",
-    "url": "https://github.com/raleigh-g-thompson/cql-notebook"
+    "url": "https://github.com/cqframework/cql-notebooks"
   },
   "bugs": {
-    "url": "https://github.com/raleigh-g-thompson/cql-notebook/issues"
+    "url": "https://github.com/cqframework/cql-notebooks/issues"
   },
-  "homepage": "https://github.com/raleigh-g-thompson/cql-notebook#readme",
+  "homepage": "https://github.com/cqframework/cql-notebooks#readme",
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false
